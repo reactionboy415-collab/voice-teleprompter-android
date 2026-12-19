@@ -8,6 +8,7 @@ import java.nio.charset.CodingErrorAction
 /** Decodes text files of unknown encoding: BOMs, strict UTF-8, UTF-16 without BOM, then Cyrillic single-byte guesses. */
 object TextDecoding {
     private val CP1251: Charset = Charset.forName("windows-1251")
+    private val CP1252: Charset = Charset.forName("windows-1252")
     private val KOI8R: Charset = Charset.forName("KOI8-R")
 
     fun decode(bytes: ByteArray): String {
@@ -22,10 +23,25 @@ object TextDecoding {
         }
         utf16WithoutBom(bytes)?.let { return it }
         strictUtf8(bytes)?.let { return it }
+        if (isLatin(bytes)) return String(bytes, CP1252)
         val cp1251 = String(bytes, CP1251)
         val koi8 = String(bytes, KOI8R)
         return if (cyrillicScore(koi8) > cyrillicScore(cp1251)) koi8 else cp1251
     }
+
+    private fun isLatin(bytes: ByteArray): Boolean {
+        for (i in bytes.indices) {
+            val b = bytes[i].toInt() and 0xFF
+            if (b >= 0x80) {
+                val prev = if (i > 0) bytes[i - 1].toInt() and 0xFF else 0
+                val next = if (i < bytes.size - 1) bytes[i + 1].toInt() and 0xFF else 0
+                if (isAsciiLetter(prev) || isAsciiLetter(next)) return true
+            }
+        }
+        return false
+    }
+
+    private fun isAsciiLetter(b: Int): Boolean = b in 65..90 || b in 97..122
 
     /**
      * UTF-8 unless it clearly is not. A file cut in the middle of a character or with a few broken bytes is still
